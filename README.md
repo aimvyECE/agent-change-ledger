@@ -22,6 +22,29 @@ python -m unittest -v
 
 For existing files, `expected_sha256` must equal the SHA-256 of the current bytes. `null` means the file must not exist. `content: null` deletes a file; a string supplies its complete UTF-8 replacement. New nested directories are created. Empty directories remain after undo.
 
+## Inspect an interrupted transaction (read-only)
+
+Given the path printed by an earlier apply operation, or a trusted journal
+directly inside the project's `.ledger` directory:
+
+```sh
+python journal_status.py --root demo demo/.ledger/tx-REPLACE.json
+```
+
+This JSON diagnostic reports the recorded transaction status, whether a lock
+entry exists and each file's current match: `before`, `after`, `both` (no
+observable content change), or `diverged`. Missing files are compared as
+absence, not empty text. Original file contents and hashes are not printed.
+Paths are included, so review before sharing a report. Files over 1 MB are
+classified as diverged; journals over 128 MiB are rejected.
+
+A mixed result for a prepared transaction is evidence of inconsistent current
+state, not proof of when or why it occurred. Stop other writers first. It is
+not safe to automatically clear a lock, replay, or undo on the strength of
+this snapshot: the lock may be stale or live, the assessments are not atomic,
+and the journal is not authenticated. This command performs no recovery or
+writes. Use only trusted local journals in a backed-up working copy.
+
 ## Optional: an actual local model with Ollama
 
 Install [Ollama](https://github.com/ollama/ollama) from its official source, and obtain a model whose license and hardware requirements suit you. The adapter does not install software or download models. Ollama is MIT; each model has its own license. Do not select a cloud model if you require local-only inference.
@@ -58,7 +81,7 @@ Journals contain **complete original contents**, potentially confidential. Keep 
 ## Roadmap, not current capabilities
 
 - File descriptor-based path handling to reduce symlink/race hazards.
-- Verified crash recovery and a transaction-state inspector.
+- Verified crash recovery (the read-only transaction-state inspector does not recover).
 - Per-path allowlists and signed approval envelopes.
 - Locally executed small-model integration tests and adversarial proposal fixtures.
 - Model-independent evaluation: review time, conflict detection and recovery reliability.
