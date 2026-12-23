@@ -22,6 +22,8 @@ python -m unittest -v
 
 For existing files, `expected_sha256` must equal the SHA-256 of the current bytes. `null` means the file must not exist. `content: null` deletes a file; a string supplies its complete UTF-8 replacement. New nested directories are created. Empty directories remain after undo.
 
+Use slash-separated relative paths on every OS (for example `notes/summary.txt`). Empty, dot and parent components, Windows device names, stream syntax, trailing spaces/dots, backslashes, Git metadata and the root journal directory are rejected; a single proposal cannot contain case-colliding paths. This conservative format intentionally excludes some valid POSIX filenames to keep proposals portable. Existing case-sensitive files are not treated as an OS-level security boundary.
+
 ## Optional: an actual local model with Ollama
 
 Install [Ollama](https://github.com/ollama/ollama) from its official source, and obtain a model whose license and hardware requirements suit you. The adapter does not install software or download models. Ollama is MIT; each model has its own license. Do not select a cloud model if you require local-only inference.
@@ -49,7 +51,7 @@ The adapter contacts only `127.0.0.1:11434`, ignoring proxy variables. Only expl
 
 ## Boundaries that matter
 
-Use this in a disposable working copy or a backed-up project, not production. It handles UTF-8 text only, up to 100 files and 1 MB per file. Paths escaping the root, symlinks and the `.ledger` directory are rejected. It does **not** execute shell commands.
+Use this in a disposable working copy or a backed-up project, not production. It handles UTF-8 text only, up to 100 files and 1 MB per file. Paths escaping the root, symlinks, detected Windows reparse points and the `.ledger` directory are rejected. It does **not** execute shell commands.
 
 The lock coordinates this tool's apply operations only. There remains a race with unrelated writers between checks and replacement. A malicious local process can circumvent these checks: this is **not** OS-level isolation. Hard links, unusual filesystems, external permission changes and abrupt process/power failures are not fully supported. A multi-file update is not globally atomic: individual files use atomic replacement, and ordinary caught failures attempt rollback. After a crash, inspect the prepared journal and lock manually before retrying. Journal files are trusted local records, not cryptographically signed; don't undo untrusted journals.
 

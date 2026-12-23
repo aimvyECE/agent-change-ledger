@@ -1,5 +1,5 @@
 """Local, reviewable file changes for human-supervised assistants (Python 3.10+)."""
-import argparse, difflib, hashlib, json, os, tempfile
+import argparse, difflib, hashlib, json, os, stat, tempfile
 from pathlib import Path
 
 class Conflict(ValueError):
@@ -8,16 +8,49 @@ class Conflict(ValueError):
 def digest(data):
     return hashlib.sha256(data).hexdigest() if data is not None else None
 
+# Proposals use one portable, slash-separated path syntax on every host.
+_WINDOWS_DEVICES = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {
+    prefix + digit for prefix in ("COM", "LPT") for digit in "123456789¹²³"
+}
+
+def portable_parts(relative):
+    if not isinstance(relative, str) or not relative:
+        raise Conflict("Expected a nonempty relative path")
+    parts = relative.split("/")
+    for part in parts:
+        if (part in ("", ".", "..") or part.endswith((" ", "."))
+                or any(ord(char) < 32 or char in '<>:"\\|?*' for char in part)):
+            raise Conflict("Unsafe or non-portable path: " + repr(relative))
+        # Win32 reserves device names even when they have an extension.
+        if part.split(".", 1)[0].rstrip(" ").upper() in _WINDOWS_DEVICES:
+            raise Conflict("Reserved device name: " + repr(relative))
+        if part.casefold() == ".git":
+            raise Conflict("Git metadata paths are forbidden")
+    if parts[0].casefold() == ".ledger":
+        raise Conflict("Journal paths are forbidden")
+    return parts
+
+def link_or_reparse(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) &
+        getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    )
+
 def target(root, relative):
-    p = Path(relative)
-    if p.is_absolute() or not p.parts or '..' in p.parts or p.parts[0] == '.ledger':
-        raise Conflict('Unsafe or reserved path: ' + str(relative))
-    result = root / p
+    parts = portable_parts(relative)
+    result = root.joinpath(*parts)
     for parent in [result, *result.parents]:
         if parent == root: break
-        if parent.is_symlink(): raise Conflict('Symlinks are forbidden')
-    if not result.resolve().is_relative_to(root.resolve()): raise Conflict('Path escapes root')
-    if result.exists() and not result.is_file(): raise Conflict('Not a regular file')
+        if link_or_reparse(parent):
+            raise Conflict("Symlinks and reparse points are forbidden")
+    if not result.resolve().is_relative_to(root.resolve()):
+        raise Conflict("Path escapes root")
+    if result.exists() and not result.is_file():
+        raise Conflict("Not a regular file")
     return result
 
 def read(path):
@@ -42,8 +75,9 @@ def inspect(root, plan):
     seen, prepared = set(), []
     for change in plan['changes']:
         p = target(root, change['path'])
-        if str(p.resolve()) in seen: raise Conflict('Duplicate path')
-        seen.add(str(p.resolve()))
+        key = str(p.resolve()).casefold()
+        if key in seen: raise Conflict('Duplicate or case-colliding path')
+        seen.add(key)
         before = read(p)
         if 'expected_sha256' not in change or digest(before) != change['expected_sha256']:
             raise Conflict('Stale precondition: ' + change['path'])
@@ -66,7 +100,7 @@ def preview(root, plan):
 
 def state_dir(root):
     d=root / '.ledger'
-    if d.is_symlink(): raise Conflict('Journal symlinks forbidden')
+    if link_or_reparse(d): raise Conflict('Journal links and reparse points forbidden')
     d.mkdir(exist_ok=True, mode=0o700)
     return d
 
@@ -101,7 +135,7 @@ def apply(root, plan):
 def undo(root, journal):
     d=state_dir(root).resolve()
     j=Path(journal)
-    if j.is_symlink() or j.resolve().parent != d: raise Conflict('Journal must be directly inside root/.ledger')
+    if link_or_reparse(j) or j.resolve().parent != d: raise Conflict('Journal must be directly inside root/.ledger')
     record=json.loads(j.read_text())
     if record.get('status')!='applied': raise Conflict('Only applied transactions can be undone')
     plan={'version':1,'changes':[{'path':c['path'],'expected_sha256':c['after_sha256'],'content':c['before']} for c in record['changes']]}
