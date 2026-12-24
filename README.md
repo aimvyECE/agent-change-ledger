@@ -22,7 +22,7 @@ python -m unittest -v
 
 For existing files, `expected_sha256` must equal the SHA-256 of the current bytes. `null` means the file must not exist. `content: null` deletes a file; a string supplies its complete UTF-8 replacement. New nested directories are created. Empty directories remain after undo.
 
-Use slash-separated relative paths on every OS (for example `notes/summary.txt`). Empty, dot and parent components, Windows device names, stream syntax, trailing spaces/dots, backslashes, Git metadata and the root journal directory are rejected; a single proposal cannot contain case-colliding paths. This conservative format intentionally excludes some valid POSIX filenames to keep proposals portable. Existing case-sensitive files are not treated as an OS-level security boundary.
+Use slash-separated relative paths on every OS (for example `notes/summary.txt`). Empty, dot and parent components, Windows device names, stream syntax, trailing spaces/dots, backslashes, Git metadata and the root journal directory are rejected; a single proposal cannot contain case-colliding paths, conflicting directory spellings, or a file path that also acts as a parent of another proposed file. This conservative format intentionally excludes some valid POSIX filenames to keep proposals portable. Existing case-sensitive files are not treated as an OS-level security boundary.
 
 ## Optional: an actual local model with Ollama
 

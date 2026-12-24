@@ -45,8 +45,13 @@ def target(root, relative):
     result = root.joinpath(*parts)
     for parent in [result, *result.parents]:
         if parent == root: break
-        if link_or_reparse(parent):
-            raise Conflict("Symlinks and reparse points are forbidden")
+        try:
+            if link_or_reparse(parent):
+                raise Conflict("Symlinks and reparse points are forbidden")
+        except NotADirectoryError as exc:
+            raise Conflict("Path has a non-directory ancestor") from exc
+        if parent != result and parent.exists() and not parent.is_dir():
+            raise Conflict("Path has a non-directory ancestor")
     if not result.resolve().is_relative_to(root.resolve()):
         raise Conflict("Path escapes root")
     if result.exists() and not result.is_file():
@@ -68,10 +73,27 @@ def atomic(path, content):
     finally:
         if os.path.exists(name): os.unlink(name)
 
+def check_path_layout(changes):
+    """Reject incompatible file/directory and spelling aliases before any edit."""
+    prefixes, files = {}, set()
+    for change in changes:
+        parts = portable_parts(change['path'])
+        folded = tuple(part.casefold() for part in parts)
+        for depth in range(1, len(parts) + 1):
+            key = folded[:depth]
+            spelling = tuple(parts[:depth])
+            if key in files or (depth == len(parts) and key in prefixes):
+                raise Conflict("Duplicate or overlapping file path: " + change['path'])
+            if key in prefixes and prefixes[key] != spelling:
+                raise Conflict("Inconsistent directory spelling: " + change['path'])
+            prefixes[key] = spelling
+        files.add(folded)
+
 def inspect(root, plan):
     if plan.get('version') != 1 or not isinstance(plan.get('changes'), list):
         raise Conflict('Expected version 1 and changes list')
     if not 1 <= len(plan['changes']) <= 100: raise Conflict('Expected 1..100 changes')
+    check_path_layout(plan['changes'])
     seen, prepared = set(), []
     for change in plan['changes']:
         p = target(root, change['path'])

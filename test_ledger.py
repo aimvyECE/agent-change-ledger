@@ -53,6 +53,44 @@ class Tests(unittest.TestCase):
         self.assertFalse((self.root/"new.txt").exists())
         self.assertFalse((self.root/".ledger").exists())
 
+    def test_nested_file_directory_conflicts_rejected_before_write(self):
+        for paths in [("folder", "folder/child.txt"),
+                      ("folder/child.txt", "folder"),
+                      ("FOLDER/child.txt", "folder")]:
+            with self.subTest(paths=paths):
+                plan = self.plan(paths[0], sha=None)
+                plan['changes'] += self.plan(paths[1], sha=None)['changes']
+                with self.assertRaises(ledger.Conflict): ledger.preview(self.root, plan)
+                with self.assertRaises(ledger.Conflict): ledger.apply(self.root, plan)
+                self.assertFalse((self.root/'folder').exists())
+                self.assertFalse((self.root/'FOLDER').exists())
+                self.assertFalse((self.root/'.ledger').exists())
+
+    def test_directory_case_alias_rejected(self):
+        plan = self.plan("Folder/one.txt", sha=None)
+        plan['changes'] += self.plan("folder/two.txt", sha=None)['changes']
+        with self.assertRaises(ledger.Conflict): ledger.preview(self.root, plan)
+        with self.assertRaises(ledger.Conflict): ledger.apply(self.root, plan)
+        self.assertFalse((self.root/'.ledger').exists())
+
+    def test_shared_directory_is_allowed(self):
+        plan = self.plan("Folder/one.txt", sha=None)
+        plan['changes'] += self.plan("Folder/two.txt", sha=None)['changes']
+        self.assertIn('Folder/two.txt', ledger.preview(self.root, plan))
+        journal = ledger.apply(self.root, plan)
+        self.assertEqual((self.root/'Folder/one.txt').read_bytes(), b'new\n')
+        self.assertEqual((self.root/'Folder/two.txt').read_bytes(), b'new\n')
+        ledger.undo(self.root, journal)
+        self.assertFalse((self.root/'Folder/one.txt').exists())
+        self.assertFalse((self.root/'Folder/two.txt').exists())
+
+    def test_existing_file_ancestor_rejected(self):
+        plan = self.plan("a.txt/child.txt", sha=None)
+        with self.assertRaises(ledger.Conflict): ledger.preview(self.root, plan)
+        with self.assertRaises(ledger.Conflict): ledger.apply(self.root, plan)
+        self.assertEqual((self.root/'a.txt').read_bytes(), b'old\n')
+        self.assertFalse((self.root/'.ledger').exists())
+
     def test_detect_reparse_attribute(self):
         record=SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
         with patch.object(Path, 'lstat', return_value=record):
