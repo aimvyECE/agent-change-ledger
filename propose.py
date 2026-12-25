@@ -26,7 +26,7 @@ def main():
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=180) as response:
         result=json.load(response)
     plan=json.loads(result['response']); inspect(root,plan)
-    with a.output.open('x') as f: json.dump(plan,f,indent=2)
+    with a.output.open('x', encoding='utf-8') as f: json.dump(plan,f,indent=2)
     print('Validated proposal saved. Nothing applied. Review with ledger.py preview.')
 
 if __name__=='__main__': main()

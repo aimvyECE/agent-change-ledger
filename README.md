@@ -8,17 +8,18 @@ This is a working Python prototype, not an LLM, not a replacement for Claude and
 
 ## Try it without a model
 
-Python 3.10+, no dependencies. Run from this repository:
+Python 3.10+, no dependencies. Open PowerShell or a shell in this repository and use a fresh demo directory.
 
 ```sh
 mkdir demo
-printf '{"version":1,"changes":[{"path":"hello.txt","expected_sha256":null,"content":"Hello from a reviewed proposal!\\n"}]}' > proposal.json
-python ledger.py --root demo preview proposal.json
-python ledger.py --root demo apply proposal.json --approve
-# Prints a journal path. To restore:
-python ledger.py --root demo undo demo/.ledger/tx-REPLACE.json --approve
+python ledger.py --root demo preview examples/hello.json
+python ledger.py --root demo apply examples/hello.json --approve
+# Copy the exact journal path printed by apply, replacing JOURNAL_PATH:
+python ledger.py --root demo undo "JOURNAL_PATH" --approve
 python -m unittest -v
 ```
+
+The included example creates a UTF-8 greeting in `demo/hello.txt`. Preview does not write, apply requires approval, and undo removes the newly created file. Proposal JSON uses UTF-8 (with or without a byte-order mark), regardless of the operating system's default text encoding.
 
 For existing files, `expected_sha256` must equal the SHA-256 of the current bytes. `null` means the file must not exist. `content: null` deletes a file; a string supplies its complete UTF-8 replacement. New nested directories are created. Empty directories remain after undo.
 

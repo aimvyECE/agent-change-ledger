@@ -77,6 +77,8 @@ def check_path_layout(changes):
     """Reject incompatible file/directory and spelling aliases before any edit."""
     prefixes, files = {}, set()
     for change in changes:
+        if not isinstance(change, dict) or 'path' not in change:
+            raise Conflict('Each change must be an object with a path')
         parts = portable_parts(change['path'])
         folded = tuple(part.casefold() for part in parts)
         for depth in range(1, len(parts) + 1):
@@ -90,7 +92,7 @@ def check_path_layout(changes):
         files.add(folded)
 
 def inspect(root, plan):
-    if plan.get('version') != 1 or not isinstance(plan.get('changes'), list):
+    if not isinstance(plan, dict) or plan.get('version') != 1 or not isinstance(plan.get('changes'), list):
         raise Conflict('Expected version 1 and changes list')
     if not 1 <= len(plan['changes']) <= 100: raise Conflict('Expected 1..100 changes')
     check_path_layout(plan['changes'])
@@ -158,7 +160,7 @@ def undo(root, journal):
     d=state_dir(root).resolve()
     j=Path(journal)
     if link_or_reparse(j) or j.resolve().parent != d: raise Conflict('Journal must be directly inside root/.ledger')
-    record=json.loads(j.read_text())
+    record=json.loads(j.read_text(encoding='utf-8'))
     if record.get('status')!='applied': raise Conflict('Only applied transactions can be undone')
     plan={'version':1,'changes':[{'path':c['path'],'expected_sha256':c['after_sha256'],'content':c['before']} for c in record['changes']]}
     result=apply(root,plan)
@@ -178,8 +180,8 @@ def main():
     try:
         if a.command=='undo': print(undo(root,a.journal))
         else:
-            plan=json.loads(a.plan.read_text())
+            plan=json.loads(a.plan.read_text(encoding='utf-8-sig'))
             print(preview(root,plan) if a.command=='preview' else apply(root,plan))
-    except (Conflict,KeyError,TypeError,json.JSONDecodeError) as e: parser.exit(2,str(e)+'\n')
+    except (Conflict,KeyError,TypeError,json.JSONDecodeError,UnicodeError,OSError) as e: parser.exit(2,str(e)+'\n')
 
 if __name__=='__main__': main()
