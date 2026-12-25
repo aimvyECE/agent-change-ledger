@@ -8,19 +8,22 @@ This is a working Python prototype, not an LLM, not a replacement for Claude and
 
 ## Try it without a model
 
-Python 3.10+, no dependencies. Run from this repository:
+Python 3.10+, no dependencies. Open PowerShell or a shell in this repository and use a fresh demo directory.
 
 ```sh
 mkdir demo
-printf '{"version":1,"changes":[{"path":"hello.txt","expected_sha256":null,"content":"Hello from a reviewed proposal!\\n"}]}' > proposal.json
-python ledger.py --root demo preview proposal.json
-python ledger.py --root demo apply proposal.json --approve
-# Prints a journal path. To restore:
-python ledger.py --root demo undo demo/.ledger/tx-REPLACE.json --approve
+python ledger.py --root demo preview examples/hello.json
+python ledger.py --root demo apply examples/hello.json --approve
+# Copy the exact journal path printed by apply, replacing JOURNAL_PATH:
+python ledger.py --root demo undo "JOURNAL_PATH" --approve
 python -m unittest -v
 ```
 
+The included example creates a UTF-8 greeting in `demo/hello.txt`. Preview does not write, apply requires approval, and undo removes the newly created file. Proposal JSON uses UTF-8 (with or without a byte-order mark), regardless of the operating system's default text encoding.
+
 For existing files, `expected_sha256` must equal the SHA-256 of the current bytes. `null` means the file must not exist. `content: null` deletes a file; a string supplies its complete UTF-8 replacement. New nested directories are created. Empty directories remain after undo.
+
+Use slash-separated relative paths on every OS (for example `notes/summary.txt`). Empty, dot and parent components, Windows device names, stream syntax, trailing spaces/dots, backslashes, Git metadata and the root journal directory are rejected; a single proposal cannot contain case-colliding paths, conflicting directory spellings, or a file path that also acts as a parent of another proposed file. This conservative format intentionally excludes some valid POSIX filenames to keep proposals portable. Existing case-sensitive files are not treated as an OS-level security boundary.
 
 ## Optional: an actual local model with Ollama
 
@@ -49,7 +52,7 @@ The adapter contacts only `127.0.0.1:11434`, ignoring proxy variables. Only expl
 
 ## Boundaries that matter
 
-Use this in a disposable working copy or a backed-up project, not production. It handles UTF-8 text only, up to 100 files and 1 MB per file. Paths escaping the root, symlinks and the `.ledger` directory are rejected. It does **not** execute shell commands.
+Use this in a disposable working copy or a backed-up project, not production. It handles UTF-8 text only, up to 100 files and 1 MB per file. Paths escaping the root, symlinks, detected Windows reparse points and the `.ledger` directory are rejected. It does **not** execute shell commands.
 
 The lock coordinates this tool's apply operations only. There remains a race with unrelated writers between checks and replacement. A malicious local process can circumvent these checks: this is **not** OS-level isolation. Hard links, unusual filesystems, external permission changes and abrupt process/power failures are not fully supported. A multi-file update is not globally atomic: individual files use atomic replacement, and ordinary caught failures attempt rollback. After a crash, inspect the prepared journal and lock manually before retrying. Journal files are trusted local records, not cryptographically signed; don't undo untrusted journals.
 

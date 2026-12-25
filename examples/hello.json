@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "changes": [
+    {
+      "path": "hello.txt",
+      "expected_sha256": null,
+      "content": "Bonjour ! Énergie et révision.\n"
+    }
+  ]
+}
